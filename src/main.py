@@ -1,85 +1,67 @@
-import datetime
-import json
-import os
-import socket
-import sys
-from urllib.parse import urlparse
-from google.api_core.exceptions import NotFound
-from google.cloud import secretmanager, storage
-from office365.runtime.auth.authentication_context import AuthenticationContext
-from office365.sharepoint.client_context import ClientContext
-import pandas as pd
-import paramiko
-from utils.bigquery import BigqueryManager
-from TransactionAnalyzer import TransactionAnalyzer
-from pyspark.sql import SparkSession
-# Host: basedatossqlserber:db2 ip : 10.10.125.15
-# Database: 
-# Port: 1433
-host=""
-project_id = os.getenv('PROJECT')
-nombre_objeto = os.getenv('NOMBRE_OBJETO')
-client = secretmanager.SecretManagerServiceClient()                          
-usuario = secretmanager.SecretManagerServiceClient()
-rq = {"name": f"projects/{project_id}/secrets/usuario_oracle/versions/latest"}
-response = client.access_secret_version(rq)
-contraseña = secretmanager.SecretManagerServiceClient()
-rq = {"name": f"projects/{project_id}/secrets/contrasena_oracle/versions/latest"}
-response = client.access_secret_version(rq)
-def get_sc_connection():
-    query="SELECT * FROM LcsLog.dbo.ConferenceMessages"
-    options = {
-            "url":"jdbc:sqlserver://{host}:{port};databaseName={database}",
-            "driver":"oracle.jdbc.driver.OracleDriver",
-            "query": query,
-            "user":usuario,
-            "password":contraseña
-            "fetchsize":500000,
-            "block_size": 512  
-        }
-    spark = SparkSession\
-    .builder\
-    .appName('Connection-TestPostG')\
-    .config('spark.jars', '/usr/local/lib/jars/')\
-    .config("spark.sql.shuffle.partitions", "200")\
-    .config("spark.network.timeout", "800s")\
-    .config("spark.serializer", "org.apache.spark.serializer.KryoSerializer")\
-    .config("spark.executor.memory", "12g")\
-    .config("spark.executor.cores", "4")\
-    .config("spark.driver.memory", "12g")\
-    .getOrCreate()
-    query="SELECT * FROM LcsLog.dbo.ConferenceMessages"
-    print(f"options : {options}")
-    df_muestras = spark.read.format("jdbc").options(**options).load()
-    return datos_ejecutar
+"""Pipeline: lee transacciones de SQL Server, las analiza y guarda en BigQuery.
 
-def guardar(df,tabla):
-    gcs_output_path = "gs://proteccion-co-ingestas-dataproc/salida24"  # Replace with your desired GCS path
-    tablas=f"pro-ambiente.sx_datos.{tabla}"
-    df.write.format("bigquery") \
-        .option("header",False) \
-        .mode("overwrite") \
-        .option('project','pro-ambiente')\
-        .option("temporaryGcsBucket", gcs_output_path) \
-        .option('table', tablas)\
-        .save()
+Flujo: configuración -> secretos -> lectura JDBC -> limpieza -> agregaciones
+-> escritura de cada resultado en su tabla de BigQuery.
+"""
+
+from typing import Callable, Dict
+
+from google.cloud import secretmanager
+from pyspark.sql import DataFrame, SparkSession
+
+from bigquery_writer import write_table
+from config import Settings
+from readers import build_jdbc_options, read_sql_server
+from secret_manager import get_secret
+from transaction_analyzer import TransactionAnalyzer
+
+TOP_CLIENTS = 5
+PREVIEW_ROWS = 5
+
+Writer = Callable[[DataFrame, str, Settings], None]
 
 
-datos= get_sc_connection()
-clase_transaccion = TransactionAnalyzer(datos)
-data_limpia = clase_transaccion.clean_data(datos)
-print("-------------------Datos limpia  ------------")
-guardar(data_limpia,"datos_limpios")
-print(data_limpia.show(5))
-print("-------------------Datos limpia  ------------")
-total_amount = clase_transaccion.calculate_total_amount(data_limpia)
-guardar(total_amount, "total_amount")
-print("-------------------Total Amount ------------")
-print(total_amount.show(5))    
-top_clients = clase_transaccion.report_top_clients(data_limpia, 5)
-guardar(top_clients, "top_clients")
-print("-------------------Top Clients ------------")
-print(top_clients.show(5))
+def build_spark_session(app_name: str = "transaction-analyzer") -> SparkSession:
+    """Crea (o reutiliza) la sesión de Spark del pipeline."""
+    return SparkSession.builder.appName(app_name).getOrCreate()
 
 
-                    
+def run_analysis(transactions: DataFrame) -> Dict[str, DataFrame]:
+    """Ejecuta los análisis y devuelve cada resultado con su tabla de destino."""
+    analyzer = TransactionAnalyzer(transactions)
+    return {
+        "datos_limpios": analyzer.clean_data(),
+        "total_amount": analyzer.calculate_total_amount(),
+        "top_clients": analyzer.report_top_clients(TOP_CLIENTS),
+    }
+
+
+def save_results(
+    results: Dict[str, DataFrame], settings: Settings, writer: Writer = write_table
+) -> None:
+    """Guarda cada resultado en BigQuery y muestra una vista previa."""
+    for table, dataframe in results.items():
+        writer(dataframe, table, settings)
+        print(f"------------------- {table} -------------------")
+        dataframe.show(PREVIEW_ROWS)
+
+
+def main() -> None:
+    """Punto de entrada del contenedor."""
+    settings = Settings.from_env()
+
+    # Un solo cliente de Secret Manager para los dos secretos.
+    client = secretmanager.SecretManagerServiceClient()
+    user = get_secret(settings.secrets_project, settings.user_secret_id, client)
+    password = get_secret(settings.secrets_project, settings.password_secret_id, client)
+
+    spark = build_spark_session()
+    try:
+        transactions = read_sql_server(spark, build_jdbc_options(settings, user, password))
+        save_results(run_analysis(transactions), settings)
+    finally:
+        spark.stop()
+
+
+if __name__ == "__main__":
+    main()
