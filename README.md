@@ -66,7 +66,7 @@ Resultados en Linux (Ubuntu, x86_64) con Python 3.12.3, Java 17 (Temurin 17.0.21
 | `pytest` | todas pasan | 22 de 22 |
 | Cobertura | ≥ 60 % | 98 % |
 
-Las dos líneas sin cubrir de `main.py` son la creación real de la sesión de Spark y la llamada a `main()` bajo `if __name__ == "__main__":`, que en las pruebas se sustituyen por dobles. La construcción de la imagen (`docker build`) no se pudo verificar en el equipo de desarrollo porque no tiene Docker; las versiones de Java, PySpark y los JAR del Dockerfile son las mismas con que se ejecutaron las pruebas.
+Las dos líneas sin cubrir de `main.py` son la creación real de la sesión de Spark y la llamada a `main()` bajo `if __name__ == "__main__":`, que en las pruebas se sustituyen por dobles. La construcción de la imagen (`docker build`) no se pudo verificar en el equipo de desarrollo porque no tiene Docker; el Dockerfile usa las mismas versiones de Java y PySpark con que se ejecutaron las pruebas. Los conectores de SQL Server y BigQuery tampoco se ejercitan en las pruebas, porque requieren los servicios reales.
 
 ## Cómo ejecutar
 
