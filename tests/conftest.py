@@ -1,11 +1,13 @@
-"""Fixtures compartidas: una SparkSession local para toda la corrida."""
+"""Fixtures compartidas: SparkSession local, transacciones y configuración."""
 
 import pytest
 from pyspark.sql import SparkSession
 
+from config import Settings
 
-@pytest.fixture(scope="session")
-def spark():
+
+@pytest.fixture(name="spark", scope="session")
+def fixture_spark():
     """Sesión local mínima: un hilo, pocas particiones y sin interfaz web."""
     session = (
         SparkSession.builder.master("local[1]")
@@ -30,3 +32,17 @@ def transactions(spark):
         ("c5", "abc", "1", "x"),  # monto no numérico: se descarta
     ]
     return spark.createDataFrame(rows, ["client_id", "amount", "quantity", "note"])
+
+
+@pytest.fixture(name="settings")
+def fixture_settings():
+    """Configuración completa con valores de prueba."""
+    return Settings(
+        secrets_project="proyecto-secretos",
+        bigquery_project="proyecto-bq",
+        sqlserver_host="10.0.0.1",
+        sqlserver_database="LcsLog",
+        source_table="dbo.Transacciones",
+        bigquery_dataset="sx_datos",
+        gcs_temp_bucket="bucket-temporal",
+    )

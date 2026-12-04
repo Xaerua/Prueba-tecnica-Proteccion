@@ -1,6 +1,6 @@
 # Prueba técnica: depuración y refactorización de un pipeline PySpark
 
-El pipeline lee transacciones financieras de SQL Server, las limpia, calcula el gasto total por cliente y el top de clientes, y guarda cada resultado en BigQuery. El código original no se podía ejecutar ni construir en Docker. Esta versión corrige cada error, separa el código por responsabilidades, cubre todo con pruebas unitarias y queda lista para pasar pylint con un puntaje superior a 8.
+El pipeline lee transacciones financieras de SQL Server, las limpia, calcula el gasto total por cliente y el top de clientes, y guarda cada resultado en BigQuery. El código original no se podía ejecutar ni construir en Docker. Esta versión corrige cada error, separa el código por responsabilidades, cubre todo con pruebas unitarias y obtiene 10/10 en pylint.
 
 El detalle de cada error (archivo, línea, tipo y corrección) está en [docs/inventario-errores.md](docs/inventario-errores.md). La historia de commits muestra el paso del código original (primer commit) a la versión final.
 
@@ -55,6 +55,18 @@ docs/inventario-errores.md Errores encontrados y su corrección
 | `SQLSERVER_FETCHSIZE` | No | Por defecto 10 000 |
 | `SQLSERVER_USER_SECRET` | No | Por defecto `usuario_oracle` |
 | `SQLSERVER_PASSWORD_SECRET` | No | Por defecto `contrasena_oracle` |
+
+## Verificación
+
+Resultados en Linux (Ubuntu, x86_64) con Python 3.12.3, Java 17 (Temurin 17.0.21) y las versiones fijadas en `requirements-dev.txt`:
+
+| Prueba | Exigido | Resultado |
+|---|---|---|
+| `pylint src tests` | ≥ 8,0 | 10,00/10 |
+| `pytest` | todas pasan | 22 de 22 |
+| Cobertura | ≥ 60 % | 98 % |
+
+Las dos líneas sin cubrir de `main.py` son la creación real de la sesión de Spark y la llamada a `main()` bajo `if __name__ == "__main__":`, que en las pruebas se sustituyen por dobles. La construcción de la imagen (`docker build`) no se pudo verificar en el equipo de desarrollo porque no tiene Docker; las versiones de Java, PySpark y los JAR del Dockerfile son las mismas con que se ejecutaron las pruebas.
 
 ## Cómo ejecutar
 

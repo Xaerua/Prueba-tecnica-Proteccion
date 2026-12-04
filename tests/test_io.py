@@ -3,7 +3,6 @@
 from unittest.mock import MagicMock
 
 from bigquery_writer import table_id, write_table
-from config import Settings
 from readers import (
     SQLSERVER_DRIVER,
     build_jdbc_options,
@@ -13,23 +12,13 @@ from readers import (
 )
 from secret_manager import get_secret
 
-SETTINGS = Settings(
-    secrets_project="proyecto-secretos",
-    bigquery_project="proyecto-bq",
-    sqlserver_host="10.0.0.1",
-    sqlserver_database="LcsLog",
-    source_table="dbo.Transacciones",
-    bigquery_dataset="sx_datos",
-    gcs_temp_bucket="bucket-temporal",
-)
-
 
 def test_build_source_query_selects_only_required_columns():
     assert build_source_query("dbo.T") == "SELECT client_id, amount, quantity FROM dbo.T"
 
 
-def test_build_jdbc_options_targets_sql_server():
-    options = build_jdbc_options(SETTINGS, "usuario", "clave")
+def test_build_jdbc_options_targets_sql_server(settings):
+    options = build_jdbc_options(settings, "usuario", "clave")
 
     assert options["url"].startswith("jdbc:sqlserver://10.0.0.1:1433;databaseName=LcsLog")
     assert options["driver"] == SQLSERVER_DRIVER
@@ -56,22 +45,22 @@ def test_read_csv_reads_header(spark, tmp_path):
     assert dataframe.count() == 1
 
 
-def test_write_table_uses_full_table_id_and_bucket():
+def test_write_table_uses_full_table_id_and_bucket(settings):
     dataframe = MagicMock()
     writer = dataframe.write.format.return_value.mode.return_value
 
-    write_table(dataframe, "total_amount", SETTINGS)
+    write_table(dataframe, "total_amount", settings)
 
     dataframe.write.format.assert_called_once_with("bigquery")
-    writer.option.assert_called_once_with("table", table_id(SETTINGS, "total_amount"))
+    writer.option.assert_called_once_with("table", table_id(settings, "total_amount"))
     writer.option.return_value.option.assert_called_once_with(
         "temporaryGcsBucket", "bucket-temporal"
     )
     writer.option.return_value.option.return_value.save.assert_called_once()
 
 
-def test_table_id_joins_project_dataset_and_table():
-    assert table_id(SETTINGS, "top_clients") == "proyecto-bq.sx_datos.top_clients"
+def test_table_id_joins_project_dataset_and_table(settings):
+    assert table_id(settings, "top_clients") == "proyecto-bq.sx_datos.top_clients"
 
 
 def test_get_secret_returns_decoded_payload():

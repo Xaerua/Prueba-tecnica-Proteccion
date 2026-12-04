@@ -3,7 +3,6 @@
 from unittest.mock import MagicMock, patch
 
 import main
-from test_io import SETTINGS
 
 
 def test_run_analysis_returns_one_result_per_table(transactions):
@@ -13,17 +12,17 @@ def test_run_analysis_returns_one_result_per_table(transactions):
     assert results["top_clients"].count() == 3
 
 
-def test_save_results_writes_every_table(transactions):
+def test_save_results_writes_every_table(transactions, settings):
     writer = MagicMock()
 
-    main.save_results(main.run_analysis(transactions), SETTINGS, writer)
+    main.save_results(main.run_analysis(transactions), settings, writer)
 
     tables = [call.args[1] for call in writer.call_args_list]
     assert tables == ["datos_limpios", "total_amount", "top_clients"]
 
 
-def test_main_wires_secrets_reader_and_writer(transactions):
-    with patch.object(main.Settings, "from_env", return_value=SETTINGS), patch.object(
+def test_main_wires_secrets_reader_and_writer(transactions, settings):
+    with patch.object(main.Settings, "from_env", return_value=settings), patch.object(
         main.secretmanager, "SecretManagerServiceClient"
     ), patch.object(main, "get_secret", side_effect=["usuario", "clave"]), patch.object(
         main, "build_spark_session"
