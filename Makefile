@@ -1,24 +1,32 @@
-# Este comando construye el paquete instalando también los
-# módulos para pruebas. Debe correrse cada que se realizan modificaciones
-# a los modulos una vez se ha compilado el paquete la primera vez
+# Imagen única para build, push y run. Se puede sobrescribir al invocar:
+#   make docker_build IMAGE=otro/registro:tag
+IMAGE ?= us-east1-docker.pkg.dev/pro-ambiente-pruebas/docker-pipelines/transaction-analyzer:latest
 
-# Comando para realizar pruebas unitarias. La covertura debe ser superior
-# al 60%
+# Credenciales por defecto de gcloud (application-default login) del usuario actual.
+CREDENTIALS ?= $(HOME)/.config/gcloud/application_default_credentials.json
+
+.PHONY: install unit_test static_test docker_build docker_push docker_run
+
+# Instala las dependencias de ejecución y de desarrollo en el entorno activo.
+install:
+	pip install -r requirements-dev.txt
+
+# Pruebas unitarias. La cobertura debe ser superior al 60 %.
 unit_test:
-	pytest --cov-config=pytest.ini --cov=src
+	pytest --cov-config=pytest.ini --cov=src --cov-report=term-missing --cov-fail-under=60
 
-# Comando de pruebas estáticas. debe pasarse con un puntaje mínimo de 6
+# Pruebas estáticas sobre todo el código. Puntaje mínimo de 8.
 static_test:
-	pylint src/main.py 
+	pylint src tests --fail-under=8
 
-docker_build_pruebas:
-	docker build --no-cache -t us-east1-docker.pkg.dev/pro-ambiente/docker-pipelines/docker_imagen_escritura_sharepoint .
+docker_build:
+	docker build --no-cache -t $(IMAGE) .
 
-docker_push_pruebas:
-	docker push us-east1-docker.pkg.dev/pro-ambiente-pruebas/docker-pipelines/docker_imagen_escritura_sharepoint:latest
+docker_push:
+	docker push $(IMAGE)
 
+# Monta las credenciales de GCP en la ruta que declara env-docker.
 docker_run:
 	docker run --env-file env-docker \
-	-v /home/lerubio@proteccion.local/desarrollo/application_default_credentials.json:/tmp/keys/gcp.json:ro \
-	--env GOOGLE_APPLICATION_CREDENTIALS=/tmp/keys/gcp.json \
-	us-east1-docker.pkg.dev/pro-ambiente-pruebas/airflow-pipelines/docker_imagen_escritura_sharepoint:latest
+		-v $(CREDENTIALS):/tmp/keys/gcp.json:ro \
+		$(IMAGE)

@@ -1,3 +1,9 @@
 PROJECT=pro-ambiente-pruebas
 GCP_PROJECT=pro-ambiente
 GOOGLE_APPLICATION_CREDENTIALS=/tmp/keys/gcp.json
+SQLSERVER_HOST=10.10.125.15
+SQLSERVER_PORT=1433
+SQLSERVER_DATABASE=LcsLog
+SOURCE_TABLE=dbo.ConferenceMessages
+BQ_DATASET=sx_datos
+GCS_TEMP_BUCKET=proteccion-co-ingestas-dataproc

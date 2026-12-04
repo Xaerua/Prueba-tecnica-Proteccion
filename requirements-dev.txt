@@ -1,0 +1,5 @@
+# Dependencias de desarrollo: pruebas y análisis estático.
+-r requirements.txt
+pytest==8.3.3
+pytest-cov==5.0.0
+pylint==3.3.1
