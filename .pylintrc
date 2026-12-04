@@ -1,0 +1,10 @@
+[MAIN]
+# El código vive en src/ y las pruebas importan módulos entre sí, igual que pytest.
+init-hook="import sys; sys.path[:0] = ['src', 'tests']"
+
+[BASIC]
+# Las funciones de prueba se documentan con su nombre.
+no-docstring-rgx=^(_|test_)
+
+[FORMAT]
+max-line-length=100
